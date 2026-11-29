@@ -7,9 +7,10 @@
 - **NumPy 2.5.4**, BSD-3-Clause and bundled third-party terms. See `licenses/dependencies/numpy-2.5.4.dist-info/licenses`. [Source](https://github.com/numpy/numpy).
 - **cburnett pieces**, Colin M. Burnett, and **merida pieces**, Armando Hernandez Marroquin, GPL-2.0-or-later as distributed by Lichess. SVG originals are under `src/assets/pieces`. See `licenses/Lichess-COPYING.md` and the [upstream copying notice](https://github.com/lichess-org/lila/blob/master/COPYING.md). Synthetic test boards/screenshots render this licensed artwork.
 - **Original ChessLens celebration chime**, CC0 1.0 Universal; see `src/assets/sounds/LICENSE.txt`.
+- **Short Witty Alien reaction recordings**, “Brilliant!” and “my gambit, my legacy”, included under `src/assets/sounds`. Community source links, durations and hashes are in `src/assets/sounds/SOURCES.md`. These recordings are third-party media, not part of the app code's GPL license or the original chime's CC0 dedication. No creator endorsement is implied.
 - **Python 3.12**, Python Software Foundation, PSF License; runtime notice in `licenses/dependencies/Python-LICENSE.txt`. [Source](https://www.python.org/downloads/source/).
 - **PyInstaller 6.22.3**, GPL with bootloader exception. [Source](https://github.com/pyinstaller/pyinstaller).
 
-The public package does not include Chess.com's Neo images, the personal-use Alpha piece set, personal screenshots, or third-party Witty Alien voice clips. Users can load their own WAV locally. Custom audio is not uploaded or included in release archives.
+The public package does not include Chess.com's Neo images, the personal-use Alpha piece set or personal screenshots. Both listed reaction clips are bundled. Other user-imported custom audio stays in local application data and is not automatically uploaded or included in release archives.
 
 ChessLens application code is GPL-3.0-or-later; components retain the terms above. Binary releases are accompanied by a source ZIP and source links in `SOURCE.txt`.

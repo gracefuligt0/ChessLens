@@ -34,9 +34,10 @@ class BrowserBridgeTests(unittest.TestCase):
         data=state();data['pieces']=[None]*32;self.assertFalse(bridge.ingest(data)['ok'])
 
 class PublicMediaTests(unittest.TestCase):
-    def test_personal_media_is_not_bundled(self):
+    def test_only_selected_public_media_is_bundled(self):
         self.assertFalse((ASSETS/'pieces/neo').exists());self.assertFalse((ASSETS/'pieces/alpha').exists())
-        self.assertFalse((ASSETS/'sounds/brilliant.wav').exists());self.assertFalse((ASSETS/'sounds/yes.wav').exists())
+        self.assertTrue((ASSETS/'sounds/brilliant.wav').exists());self.assertTrue((ASSETS/'sounds/caro-kann.wav').exists())
+        self.assertFalse((ASSETS/'sounds/yes.wav').exists())
     def test_custom_wav_import_validates_before_copying(self):
         with tempfile.TemporaryDirectory() as folder,patch('celebrations.DATA',Path(folder)):
             target=import_custom_sound(ASSETS/'sounds/chime.wav');self.assertTrue(target.is_file())

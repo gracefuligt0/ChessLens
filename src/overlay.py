@@ -307,8 +307,8 @@ class Controller:
         self.eval_overlay=EvaluationOverlay();self.evaluator=EvaluationThread()
         self.evaluator.result.connect(self.on_evaluation);self.evaluator.failure.connect(self.on_evaluation_error)
         self.bridge.set_display(self.assistance_enabled and not self.paused,self.evaluation_enabled and not self.paused)
-        self.celebration=BrilliantCelebration(enabled=self.settings.value('sound_enabled',True,type=bool),clip=self.settings.value('sound_clip','chime'))
-        self.caro_celebration=CaroKannCelebration(enabled=self.settings.value('caro_sound_enabled',False,type=bool))
+        self.celebration=BrilliantCelebration(enabled=self.settings.value('sound_enabled',True,type=bool),clip=self.settings.value('sound_clip','witty'))
+        self.caro_celebration=CaroKannCelebration(enabled=self.settings.value('caro_sound_enabled',True,type=bool))
         self.visual_self_title=self.settings.value('visual_self_title','Off');self.visual_opponent_title=self.settings.value('visual_opponent_title','Off')
         self.bridge.set_titles(self.visual_self_title,self.visual_opponent_title)
         self.overlay=ArrowOverlay(); self.bubble=Bubble(); self.bubble.pauseClicked.connect(self.toggle_pause)
@@ -647,7 +647,7 @@ class Controller:
             except (ValueError,OSError) as exc:QMessageBox.information(dialog,'Sound file',str(exc))
         choose_audio=QPushButton('Load my WAV sound…');choose_audio.clicked.connect(choose_sound);layout.addWidget(choose_audio)
         caro_sound=QCheckBox('Caro-Kann reaction — when I am White');caro_sound.setChecked(self.caro_celebration.enabled);layout.addWidget(caro_sound)
-        caro_note=QLabel('Plays once when Black answers 1.e4 with ...c6. Works with move assistance off. Load your own “my gambit, my legacy” WAV for this separate sound.');caro_note.setWordWrap(True);layout.addWidget(caro_note)
+        caro_note=QLabel('Plays the included “my gambit, my legacy” clip once when Black answers 1.e4 with ...c6. Works with move assistance off. You can load a different WAV for this sound.');caro_note.setWordWrap(True);layout.addWidget(caro_note)
         def choose_caro_sound():
             path,_=QFileDialog.getOpenFileName(dialog,'Choose a Caro-Kann reaction','','WAV audio (*.wav)')
             if not path:return
@@ -719,7 +719,7 @@ class Controller:
 
 def self_test(controller,path,fixture):
     from core import piece_image,ASSETS
-    sound_assets={'chime':(ASSETS/'sounds/chime.wav').is_file()}
+    sound_assets={name:(ASSETS/'sounds'/f'{name}.wav').is_file() for name in ['chime','brilliant','caro-kann']}
     assert all(sound_assets.values()),'The celebration sound must be bundled'
     controller.player_side='White'
     controller.assistance_enabled=True;controller.evaluation_enabled=False;controller.bridge.set_display(True,False)

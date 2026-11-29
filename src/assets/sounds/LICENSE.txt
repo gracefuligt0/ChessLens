@@ -1,2 +1,6 @@
-ChessLens original celebration chime. Dedicated to the public domain under CC0 1.0 Universal.
+chime.wav only: ChessLens original celebration chime. Dedicated to the public domain under CC0 1.0 Universal.
 https://creativecommons.org/publicdomain/zero/1.0/
+
+brilliant.wav and caro-kann.wav are third-party voice recordings. They are not
+covered by this CC0 dedication or the application code's GPL license.
+See SOURCES.md for attribution and recording sources.

@@ -61,7 +61,7 @@ class CaroIntegrationTests(unittest.TestCase):
             legacy=import_custom_sound(ASSETS/'sounds/chime.wav','caro-kann.wav')
             brilliant=import_custom_sound(ASSETS/'sounds/chime.wav')
             self.assertNotEqual(legacy,brilliant);self.assertTrue(legacy.is_file());self.assertTrue(brilliant.is_file())
-            self.assertFalse((ASSETS/'sounds/caro-kann.wav').exists())
+            self.assertNotEqual(legacy,ASSETS/'sounds/caro-kann.wav')
     def test_eval_only_controller_triggers_once_without_move_help(self):
         with tempfile.TemporaryDirectory() as folder,patch('overlay.FastEngineThread',FakeEngine),patch('overlay.EvaluationThread',FakeEvaluation):
             settings=QSettings(str(Path(folder)/'settings.ini'),QSettings.Format.IniFormat)

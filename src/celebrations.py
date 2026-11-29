@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject,QThread,Signal
 from core import ASSETS,DATA,open_engine
 from fast_analysis import sacrifice_groups,mark_brilliant,exact_search,exact_search_root
 
-SOUND_NAMES={'chime':'ChessLens celebration','custom':'My custom WAV'}
+SOUND_NAMES={'witty':'Witty Alien — Brilliant!','chime':'ChessLens celebration','custom':'My custom WAV'}
 
 def import_custom_sound(path,filename='custom-brilliant.wav'):
     from pathlib import Path
@@ -24,9 +24,17 @@ def import_custom_sound(path,filename='custom-brilliant.wav'):
     if path.resolve()!=target.resolve():shutil.copy2(path,target)
     return target
 
-def play_clip(clip):
+def brilliant_sound_path(clip):
     path=DATA/'custom-brilliant.wav' if clip=='custom' else ASSETS/'sounds/chime.wav'
-    if clip=='custom' and not path.is_file():path=ASSETS/'sounds/chime.wav'
+    if clip=='witty' or (clip=='custom' and not path.is_file()):path=ASSETS/'sounds/brilliant.wav'
+    return path
+
+def caro_sound_path():
+    custom=DATA/'caro-kann.wav'
+    return custom if custom.is_file() else ASSETS/'sounds/caro-kann.wav'
+
+def play_clip(clip):
+    path=brilliant_sound_path(clip)
     if sys.platform!='win32' or not path.is_file():return False
     import winsound
     try:
@@ -35,7 +43,7 @@ def play_clip(clip):
     except RuntimeError:return False
 
 def play_caro_clip():
-    path=DATA/'caro-kann.wav'
+    path=caro_sound_path()
     if sys.platform!='win32' or not path.is_file():return False
     import winsound
     try:
@@ -63,7 +71,7 @@ def is_early_caro(board):
     return False
 
 class CaroKannCelebration(QObject):
-    """Local opening reaction, independent of engine suggestions or brilliant grades."""
+    """Opening reaction, independent of engine suggestions or brilliant grades."""
     celebrated=Signal()
     def __init__(self,enabled=False,playback=None):
         super().__init__();self.enabled=enabled;self.playback=playback or play_caro_clip
