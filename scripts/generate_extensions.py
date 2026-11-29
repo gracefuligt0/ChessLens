@@ -5,12 +5,12 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def generate():
     shared=ROOT/'browser-extension/shared'
-    base={'manifest_version':3,'name':'ChessLens — Chess.com Connector','version':'1.3.1',
+    base={'manifest_version':3,'name':'ChessLens — Chess.com Connector','version':'1.4.0',
           'description':'Local Stockfish analysis, board markers and optional visual title badges. Never plays moves.',
           'host_permissions':['https://www.chess.com/*','https://chess.com/*','http://127.0.0.1:37391/*'],
           'content_scripts':[
               {'matches':['https://www.chess.com/*','https://chess.com/*'],'js':['page-state.js'],'world':'MAIN','run_at':'document_idle'},
-              {'matches':['https://www.chess.com/*','https://chess.com/*'],'js':['titles.js','connector.js'],'run_at':'document_idle'}]}
+              {'matches':['https://www.chess.com/*','https://chess.com/*'],'js':['titles.js','evaluation.js','connector.js'],'run_at':'document_idle'}]}
     for browser in ['chromium','firefox']:
         target=ROOT/'browser-extension'/browser;target.mkdir(exist_ok=True)
         manifest=dict(base)

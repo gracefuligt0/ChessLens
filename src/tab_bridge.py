@@ -51,6 +51,16 @@ class TabBridge:
         self.lock=threading.Lock(); self.token=secrets.token_urlsafe(32); self.server=None; self.thread=None
         self.snapshot=None; self.received=0.; self.analysis=None; self.ever_connected=False; self.error=''; self.port=port
         self.appearance={'selfTitle':None,'opponentTitle':None}
+        self.evaluation=None;self.display={'assistanceEnabled':True,'evaluationEnabled':False}
+    def set_display(self,assistance,evaluation):
+        with self.lock:
+            self.display={'assistanceEnabled':bool(assistance),'evaluationEnabled':bool(evaluation)}
+            if not assistance:self.analysis=None
+            if not evaluation:self.evaluation=None
+    def publish_evaluation(self,value,tab_id,white_bottom):
+        with self.lock:self.evaluation=dict(value,tabId=tab_id,whiteBottom=white_bottom)
+    def clear_evaluation(self):
+        with self.lock:self.evaluation=None
     def set_titles(self,self_title=None,opponent_title=None):
         with self.lock:
             self.appearance={'selfTitle':self_title if self_title in VISUAL_TITLES else None,
@@ -68,9 +78,13 @@ class TabBridge:
             current=self.analysis
             visible=bool(data.get('visible') and data.get('active') and data.get('focused'))
             valid=current and board and current.get('fen')==board.fen() and current.get('tabId')==data.get('tabId') and current.get('whiteBottom')==data.get('whiteBottom')
+            valid=valid and self.display['assistanceEnabled']
+            evaluation=self.evaluation
+            valid_eval=visible and board and evaluation and self.display['evaluationEnabled'] and evaluation.get('fen')==board.fen() and evaluation.get('tabId')==data.get('tabId') and evaluation.get('whiteBottom')==data.get('whiteBottom')
             return {'ok':bool(board),'message':error,'inputFen':data.get('fen'),'fenKey':board.fen() if board else None,
                     'render':bool(visible and valid),'analysis':current if valid else None,
-                    'appearance':dict(self.appearance) if visible and board else None}
+                    'appearance':dict(self.appearance) if visible and board else None,
+                    'display':dict(self.display),'evaluation':evaluation if valid_eval else None}
     def current(self):
         with self.lock:
             if not self.snapshot or time.monotonic()-self.received>1.5: return None

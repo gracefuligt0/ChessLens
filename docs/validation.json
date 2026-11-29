@@ -1,6 +1,6 @@
 {
-  "version": "1.3.1",
-  "regression_checks": 88,
+  "version": "1.4.0",
+  "regression_checks": 98,
   "browsers": {
     "chrome": {
       "passed": true,
@@ -42,5 +42,50 @@
     "original CC0 chime"
   ],
   "local_titles_only": true,
-  "browser_title_layout_checks": 6
+  "browser_title_layout_checks": 6,
+  "browser_layout_checks": 12,
+  "evaluation_bar": {
+    "both_turns": true,
+    "separate_assistance_setting": true,
+    "stale_position_rejected": true,
+    "white_perspective": true,
+    "mate_and_draw_labels": true,
+    "pause_hides_bar": true,
+    "browsers": {
+      "chrome": {
+        "passed": true,
+        "both_turns": true,
+        "no_move_help_in_eval_only": true,
+        "separate_switches": true,
+        "flipped_bar": true,
+        "score": "+0.29",
+        "version": "156.0.8078.4"
+      },
+      "edge": {
+        "passed": true,
+        "both_turns": true,
+        "no_move_help_in_eval_only": true,
+        "separate_switches": true,
+        "flipped_bar": true,
+        "score": "+0.28",
+        "version": "158.0.4370.45"
+      },
+      "brave": {
+        "passed": true,
+        "both_turns": true,
+        "no_move_help_in_eval_only": true,
+        "separate_switches": true,
+        "flipped_bar": true,
+        "score": "+0.19",
+        "version": "158.0.8127.92"
+      },
+      "firefox": {
+        "passed": true,
+        "both_turns": true,
+        "no_move_help_in_eval_only": true,
+        "toggle_off": true,
+        "version": "157.0"
+      }
+    }
+  }
 }

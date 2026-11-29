@@ -135,7 +135,7 @@ class PlayedSoundTests(unittest.TestCase):
         self.assertEqual(self.plays,[])
     def test_controller_observes_a_played_move_not_a_displayed_suggestion(self):
         with patch('overlay.FastEngineThread',FakeEngine):
-            c=Controller(APP,autostart=False);c.player_side='White';c.celebration.playback=lambda clip:(self.plays.append(clip) or True);c.celebration.set_enabled(True)
+            c=Controller(APP,autostart=False);c.assistance_enabled=True;c.player_side='White';c.celebration.clip='chime';c.celebration.playback=lambda clip:(self.plays.append(clip) or True);c.celebration.set_enabled(True)
             try:
                 first=state();first['board']=chess.Board();c.capture_tab(first)
                 item=move_item('e2e4');item['brilliant']=True

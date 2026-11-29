@@ -7,7 +7,7 @@
   const layer=document.createElement('div');layer.style.cssText='position:absolute;inset:0;pointer-events:none;';shadow.appendChild(layer);
   let latest=null,busy=false,lastReply=0;
   function clear(){root.style.display='none';root.dataset.moveCount='0';layer.replaceChildren();}
-  function clearAll(){clear();globalThis.ChessLensTitles?.clear();}
+  function clearAll(){clear();globalThis.ChessLensTitles?.clear();globalThis.ChessLensEvaluation?.clear();}
   function sendState(message){
     if(globalThis.browser)return browser.runtime.sendMessage(message);
     return new Promise((resolve,reject)=>chrome.runtime.sendMessage(message,reply=>{
@@ -35,6 +35,7 @@
   }
   window.addEventListener('message',event => {
     if(event.source!==window || event.origin!==location.origin || event.data?.channel!=='chesslens-position-v1')return;
+    if(latest?.fen!==event.data.state?.fen)globalThis.ChessLensEvaluation?.clear();
     latest=event.data.state;
     if(!latest||!latest.visible){clearAll();return;}
     if(busy)return;busy=true;
@@ -43,9 +44,11 @@
       root.dataset.connection=reply?.ok?'connected':(reply?.message||'app unavailable');
       if(!reply?.ok||reply.inputFen!==latest?.fen){clearAll();return;}
       lastReply=performance.now();globalThis.ChessLensTitles?.update(latest,reply.appearance,reply.analysis?.player);
+      globalThis.ChessLensEvaluation?.update(latest,reply.evaluation,reply.display?.evaluationEnabled,reply.fenKey);
       if(!reply.render){clear();return;}draw(latest,reply.analysis,reply.fenKey);
     }).catch(()=>{busy=false;clearAll();});
   });
   setInterval(()=>{if(performance.now()-lastReply>1200)clearAll();},300);
-  addEventListener('scroll',clear,true);addEventListener('resize',clear);
+  addEventListener('scroll',()=>{clear();globalThis.ChessLensEvaluation?.clear();},true);
+  addEventListener('resize',()=>{clear();globalThis.ChessLensEvaluation?.clear();});
 })();

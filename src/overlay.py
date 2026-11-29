@@ -13,6 +13,7 @@ from core import (Recognizer,screen_square,match_transition,detect_boards,image_
                   COLORS,DATA,SYMBOLS)
 from app import RegionSelector,ReviewDialog,initialize_fonts
 from fast_analysis import FastEngineThread
+from evaluation import EvaluationThread,EvaluationOverlay
 from instance_guard import InstanceGuard
 from tab_bridge import TabBridge,GUIDE_COLORS,IDEA_COLOR,NATURAL_COLOR,marker_color,VISUAL_TITLES
 from celebrations import BrilliantCelebration,SOUND_NAMES,play_clip,import_custom_sound
@@ -28,6 +29,8 @@ QPushButton#move { background:#1c2827; padding:7px 9px; }
 QComboBox { color:#edf2eb; background:#26332d; padding:7px; border:1px solid #59715d; }
 QComboBox QAbstractItemView { background:#26332d; selection-background-color:#4a6b42; }
 QDialog { background:#17221d; }
+QWidget#optionsContent { background:#17221d; }
+QScrollArea { background:#17221d; border:0; }
 QMenu { background:#17221d; border:1px solid #59715d; padding:6px; }
 QMenu::item:selected { background:#3b5140; }
 QToolTip { background:#17221d; color:white; border:1px solid #59715d; }
@@ -288,8 +291,8 @@ class Bubble(QWidget):
     def showEvent(self,event): super().showEvent(event); exclude_capture(self)
 
 class Controller:
-    def __init__(self,app,autostart=True):
-        self.app=app; self.settings=QSettings('ChessLens','ChessLensOverlay')
+    def __init__(self,app,autostart=True,settings=None):
+        self.app=app; self.settings=settings if settings is not None else QSettings('ChessLens','ChessLensOverlay')
         self.orientation=self.settings.value('orientation','Automatic'); self.theme=self.settings.value('theme','Automatic')
         self.player_side=self.settings.value('player_side','Automatic')
         self.board=None; self.frame=None; self.generation=0; self.fingerprint=None; self.stable=0; self.missing=0
@@ -298,6 +301,12 @@ class Controller:
         self.diagnostic=None; self.observations=0; self.matches_after_arrows=0
         self.request_inflight=False; self.last_phase=None; self.first_arrows_ms=None; self.analysis_started=None
         self.bridge=TabBridge(); self.tab_mode=False; self.tab_key=None
+        self.assistance_enabled=self.settings.value('assistance_enabled',True,type=bool)
+        self.evaluation_enabled=self.settings.value('evaluation_enabled',False,type=bool)
+        self.eval_generation=0;self.eval_key=None;self.eval_value=None
+        self.eval_overlay=EvaluationOverlay();self.evaluator=EvaluationThread()
+        self.evaluator.result.connect(self.on_evaluation);self.evaluator.failure.connect(self.on_evaluation_error)
+        self.bridge.set_display(self.assistance_enabled and not self.paused,self.evaluation_enabled and not self.paused)
         self.celebration=BrilliantCelebration(enabled=self.settings.value('sound_enabled',True,type=bool),clip=self.settings.value('sound_clip','chime'))
         self.visual_self_title=self.settings.value('visual_self_title','Off');self.visual_opponent_title=self.settings.value('visual_opponent_title','Off')
         self.bridge.set_titles(self.visual_self_title,self.visual_opponent_title)
@@ -317,11 +326,15 @@ class Controller:
         self.app.setWindowIcon(QIcon(icon)); self.tray=QSystemTrayIcon(QIcon(icon),app); self.tray.setToolTip('ChessLens · automatically looking for boards')
         menu=QMenu(); menu.addAction('Show / hide move explanations',self.toggle_bubble); menu.addAction('Pause / resume',self.toggle_pause)
         self.sound_action=menu.addAction('Brilliant sound');self.sound_action.setCheckable(True);self.sound_action.setChecked(self.celebration.enabled);self.sound_action.toggled.connect(self.set_sound_enabled)
+        self.assistance_action=menu.addAction('Move assistance');self.assistance_action.setCheckable(True);self.assistance_action.setChecked(self.assistance_enabled)
+        self.assistance_action.toggled.connect(lambda checked:self.set_display_settings(checked,self.evaluation_enabled))
+        self.evaluation_action=menu.addAction('Evaluation bar');self.evaluation_action.setCheckable(True);self.evaluation_action.setChecked(self.evaluation_enabled)
+        self.evaluation_action.toggled.connect(lambda checked:self.set_display_settings(self.assistance_enabled,checked))
         menu.addAction('Rescan screen',self.reset); menu.addAction('Select board manually',self.manual_select); menu.addAction('Options',self.options); menu.addSeparator(); menu.addAction('Quit ChessLens',self.quit)
         menu.insertAction(menu.actions()[-2],menu.addAction('Connect Chess.com in a browser',self.connection_guide))
         self.tray.setContextMenu(menu); self.tray.activated.connect(lambda reason:self.toggle_bubble() if reason==QSystemTrayIcon.ActivationReason.Trigger else None)
         self.timer=QTimer(); self.timer.setInterval(160); self.timer.timeout.connect(self.capture)
-        self.reader.start(); self.engine.start()
+        self.reader.start(); self.engine.start();self.evaluator.start()
         self.update_side_label()
         if autostart:
             try: self.bridge.start()
@@ -358,7 +371,9 @@ class Controller:
     def capture_tab(self,snapshot):
         self.bubble.connect.hide()
         self.overlay.set_moves([])
+        self.eval_overlay.hide()
         if snapshot is None or snapshot.get('board') is None:
+            self.clear_evaluation()
             if snapshot is None:self.celebration.reset()
             else:self.celebration.wait_for_valid(('tab',snapshot.get('tabId'),snapshot.get('url','')))
             if self.tab_key is not None:
@@ -381,10 +396,12 @@ class Controller:
         if key==self.tab_key:
             if self.results:self.bridge.publish({'fen':board.fen(),'moves':self.results,'phase':self.last_phase},self.player_color(),snapshot.get('tabId'),self.frame['white_bottom'])
             elif not self.request_inflight and self.last_result_fen!=board.fen() and not board.is_game_over():self.submit_analysis()
+            self.schedule_evaluation()
             return
         self.celebration.observe(board,self.player_color(),self.sound_context())
         self.tab_key=key;self.board=board.copy();self.fingerprint=board.board_fen();self.stable=2
         self.engine.cancel();self.request_inflight=False;self.bridge.clear();self.submit_analysis()
+        self.schedule_evaluation()
     def connection_guide(self):
         from PySide6.QtGui import QDesktopServices
         from PySide6.QtCore import QUrl
@@ -397,6 +414,7 @@ class Controller:
         if self.paused or self.stopping: return
         self.observations+=1
         if frame is None:
+            self.clear_evaluation()
             self.celebration.wait_for_valid(self.sound_context())
             self.missing+=1; self.overlay.set_moves([])
             if self.missing==1:
@@ -419,6 +437,9 @@ class Controller:
         if not self.bubble.user_moved: self.position_bubble(frame)
         observed=frame['board']; fingerprint=observed.board_fen()
         if self.board is not None and fingerprint==self.board.board_fen() and not new_region:
+            self.schedule_evaluation()
+            if self.eval_value and self.evaluation_enabled:
+                self.eval_overlay.position(frame);self.eval_overlay.set_evaluation(self.eval_value)
             self.fingerprint=fingerprint; self.stable=2
             if self.results and self.last_result_fen==self.board.fen(): self.overlay.set_moves(self.results)
             if self.results:
@@ -427,6 +448,7 @@ class Controller:
             elif not self.request_inflight and not self.board.is_game_over() and (self.last_result_fen!=self.board.fen() or self.last_result_color!=self.player_color()): self.submit_analysis()
             return
         self.overlay.set_moves([])
+        self.clear_evaluation()
         if fingerprint!=self.fingerprint:
             self.engine.cancel(); self.request_inflight=False
             self.generation+=1; self.results=[]; self.bubble.set_moves([])
@@ -440,17 +462,21 @@ class Controller:
         if candidate is None:
             self.bubble.set_status('Position is not verified. Connect your browser or correct the position in Options.');return
         self.celebration.observe(candidate,self.player_color(),self.sound_context())
-        self.board=candidate; self.submit_analysis()
+        self.board=candidate; self.submit_analysis();self.schedule_evaluation()
     def submit_analysis(self):
         self.generation+=1; self.results=[]; self.overlay.set_moves([]); self.bubble.set_moves([])
         self.overlay.selected=0
         self.bridge.clear()
         ours=self.player_color()
+        if not self.assistance_enabled:
+            self.request_inflight=False;self.last_result_fen=self.board.fen();self.last_result_color=ours
+            self.bubble.set_status('Evaluation only · move assistance off' if self.evaluation_enabled else 'Move assistance off')
+            return
         self.bubble.set_status('Finding your moves…' if self.board.turn==ours else 'Opponent’s turn · checking for a premove…')
         self.request_inflight=True; self.analysis_started=time.perf_counter(); self.first_arrows_ms=None
         self.engine.submit(self.generation,self.board,2.5,player_color=ours)
     def on_result(self,generation,payload):
-        if self.paused or generation!=self.generation or self.board is None or payload['fen']!=self.board.fen(): return
+        if not self.assistance_enabled or self.paused or generation!=self.generation or self.board is None or payload['fen']!=self.board.fen(): return
         ours=self.player_color(); premove=payload.get('mode')=='premove'
         # Never display an opponent's engine move, including results queued before a side change.
         if self.board.turn!=ours and not premove and not payload['terminal']: return
@@ -477,6 +503,39 @@ class Controller:
         else:self.overlay.set_moves(self.results)
         self.tray.setToolTip('ChessLens · '+self.bubble.status.text())
         self.write_diagnostic()
+    def clear_evaluation(self):
+        self.eval_generation+=1;self.evaluator.cancel();self.eval_key=None;self.eval_value=None
+        self.eval_overlay.set_evaluation(None);self.bridge.clear_evaluation()
+    def schedule_evaluation(self):
+        if not self.evaluation_enabled or self.paused or self.board is None:return
+        key=(self.board.fen(),self.sound_context(),self.frame['white_bottom'] if self.frame else True)
+        if key==self.eval_key:return
+        self.clear_evaluation();self.eval_key=key
+        self.evaluator.submit(self.eval_generation,self.board,1.5)
+    def on_evaluation(self,generation,value):
+        if self.paused or not self.evaluation_enabled or generation!=self.eval_generation or self.board is None or value['fen']!=self.board.fen():return
+        self.eval_value=value
+        if self.tab_mode:
+            self.eval_overlay.hide();self.bridge.publish_evaluation(value,self.frame.get('tab_id'),self.frame['white_bottom'])
+        elif self.frame:
+            self.eval_overlay.position(self.frame);self.eval_overlay.set_evaluation(value);exclude_capture(self.eval_overlay)
+        if not self.assistance_enabled:
+            self.bubble.set_status('Evaluation '+value['score']+' (White) · move assistance off')
+        self.write_diagnostic()
+    def on_evaluation_error(self,generation,message):
+        if generation==self.eval_generation and self.evaluation_enabled:
+            self.clear_evaluation();self.bubble.set_status('Evaluation unavailable: '+message)
+    def set_display_settings(self,assistance,evaluation):
+        changed=self.assistance_enabled!=bool(assistance) or self.evaluation_enabled!=bool(evaluation)
+        self.assistance_enabled=bool(assistance);self.evaluation_enabled=bool(evaluation)
+        self.settings.setValue('assistance_enabled',self.assistance_enabled);self.settings.setValue('evaluation_enabled',self.evaluation_enabled)
+        for action,value in [(self.assistance_action,self.assistance_enabled),(self.evaluation_action,self.evaluation_enabled)]:
+            action.blockSignals(True);action.setChecked(value);action.blockSignals(False)
+        self.bridge.set_display(self.assistance_enabled and not self.paused,self.evaluation_enabled and not self.paused)
+        if not changed:return
+        self.engine.cancel();self.generation+=1;self.results=[];self.request_inflight=False;self.last_result_fen=None
+        self.overlay.set_moves([]);self.bubble.set_moves([]);self.bridge.clear();self.clear_evaluation()
+        if self.board is not None and not self.paused:self.submit_analysis();self.schedule_evaluation()
     def sound_context(self):
         if self.frame and self.frame.get('source')=='chesscom-tab':return ('tab',self.frame.get('tab_id'),self.frame.get('url',''))
         return ('screen',self.frame.get('screen') if self.frame else None)
@@ -509,6 +568,7 @@ class Controller:
                 'discovery':self.reader.discovery_details,
                 'matches_after_arrows':self.matches_after_arrows,'capture_excluded':self.overlay.excluded,
                 'analysis_phase':self.last_phase,'first_arrows_ms':self.first_arrows_ms,'scan_interval_ms':self.timer.interval(),
+                'assistance_enabled':self.assistance_enabled,'evaluation_enabled':self.evaluation_enabled,'evaluation':self.eval_value,
                 'brilliant_sound_count':self.celebration.played_count,'sound_enabled':self.celebration.enabled,'sound_error':self.celebration.error,
                 'player_side':self.player_side,'player_color':'White' if self.player_color() else 'Black',
                 'rect':self.frame['rect'] if self.frame else None,'fen':self.board.fen() if self.board else None,
@@ -532,8 +592,10 @@ class Controller:
     def toggle_bubble(self):
         self.bubble.setVisible(not self.bubble.isVisible())
     def toggle_pause(self):
+        self.clear_evaluation()
         self.celebration.reset()
         self.paused=not self.paused; self.generation+=1
+        self.bridge.clear();self.bridge.set_display(self.assistance_enabled and not self.paused,self.evaluation_enabled and not self.paused)
         self.engine.cancel(); self.request_inflight=False
         self.overlay.set_moves([]); self.bubble.set_moves([]); self.results=[]
         self.bubble.pause.setText('▶' if self.paused else 'Ⅱ')
@@ -541,16 +603,21 @@ class Controller:
         if not self.paused:
             self.board=None; self.fingerprint=None; self.capture()
     def reset(self):
+        self.clear_evaluation()
         self.celebration.reset()
         self.generation+=1; self.board=None; self.fingerprint=None; self.frame=None; self.results=[]
         self.engine.cancel(); self.request_inflight=False
         self.reader.reset(); self.overlay.set_moves([]); self.bubble.set_moves([]); self.bubble.set_status('Looking for a chessboard…')
         self.capture()
     def options(self):
+        self.clear_evaluation()
         waspaused=self.paused; self.paused=True
         dialog=QDialog(self.bubble);dialog.setWindowTitle('ChessLens options');outer=QVBoxLayout(dialog)
-        scroll=QScrollArea();scroll.setWidgetResizable(True);content=QWidget();scroll.setWidget(content);outer.addWidget(scroll);layout=QVBoxLayout(content)
+        scroll=QScrollArea();scroll.setWidgetResizable(True);content=QWidget();content.setObjectName('optionsContent');scroll.setWidget(content);outer.addWidget(scroll);layout=QVBoxLayout(content)
         dialog.resize(450,min(850,QApplication.primaryScreen().availableGeometry().height()-80))
+        assistance=QCheckBox('Move assistance — best moves, ideas and premoves');assistance.setChecked(self.assistance_enabled);layout.addWidget(assistance)
+        evaluation=QCheckBox('Evaluation bar — left of the board, both turns');evaluation.setChecked(self.evaluation_enabled);layout.addWidget(evaluation)
+        display_note=QLabel('Turn move assistance off and evaluation bar on to use only the bar. Positive scores favour White; negative scores favour Black.');display_note.setWordWrap(True);layout.addWidget(display_note)
         layout.addWidget(QLabel('Your side (suggestions are only for your pieces)'))
         player=QComboBox(); player.addItems(['Automatic','White','Black']); player.setCurrentText(self.player_side); layout.addWidget(player)
         layout.addWidget(QLabel('Board orientation'))
@@ -582,6 +649,7 @@ class Controller:
         note=QLabel('Red, green and cyan show your top three moves. Blue IDEA marks a sacrifice plan; purple NAT marks a simpler, engine-checked move. Click a row for its explanation. The sound plays after your actual move is observed and verified, not when a suggestion appears. These are local labels, not official Chess.com grades.'); note.setWordWrap(True); layout.addWidget(note)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel); buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject); outer.addWidget(buttons)
         if dialog.exec():
+            self.set_display_settings(assistance.isChecked(),evaluation.isChecked())
             self.visual_self_title=own_choice.currentText() if own_title.isChecked() else 'Off';self.visual_opponent_title=enemy_choice.currentText() if enemy_title.isChecked() else 'Off'
             self.settings.setValue('visual_self_title',self.visual_self_title);self.settings.setValue('visual_opponent_title',self.visual_opponent_title)
             self.bridge.set_titles(self.visual_self_title,self.visual_opponent_title)
@@ -598,8 +666,13 @@ class Controller:
                 self.board.turn=turn.currentIndex()==1; self.board.ep_square=None; self.board.clear_stack()
                 if self.board.is_valid(): self.submit_analysis()
         self.paused=waspaused
+        self.bridge.set_display(self.assistance_enabled and not self.paused,self.evaluation_enabled and not self.paused)
+        if not self.paused and self.board is not None:
+            if self.last_result_fen!=self.board.fen():self.submit_analysis()
+            self.schedule_evaluation()
         if not self.paused: self.capture()
     def manual_select(self):
+        self.clear_evaluation()
         self.celebration.reset()
         waspaused=self.paused; self.paused=True
         self.overlay.hide(); self.bubble.hide(); QApplication.processEvents()
@@ -611,15 +684,17 @@ class Controller:
             self.frame=None; self.missing=0; self.engine.cancel(); self.request_inflight=False
         self.bubble.show(); self.paused=waspaused; self.capture()
     def correct(self):
+        self.clear_evaluation()
         self.celebration.reset()
         if not self.frame: self.bubble.set_status('Open a visible board first, or choose Select board manually.'); return
         waspaused=self.paused; self.paused=True; self.overlay.hide()
         dialog=ReviewDialog(self.board or self.frame['board'],self.frame['white_bottom'],parent=self.bubble,reference=self.frame['crop'])
-        if dialog.exec(): self.board=dialog.board; self.fingerprint=self.board.board_fen(); self.paused=False; self.submit_analysis()
+        if dialog.exec(): self.board=dialog.board; self.fingerprint=self.board.board_fen(); self.paused=False; self.submit_analysis();self.schedule_evaluation()
         self.paused=waspaused
     def quit(self):
         if self.stopping: return
         self.stopping=True; self.timer.stop(); self.overlay.close(); self.bubble.hide(); self.tray.hide()
+        self.eval_overlay.close();self.evaluator.stop()
         self.reader.stop(); self.engine.stop(); self.celebration.stop(); self.bridge.stop();self.app.quit()
 
 def self_test(controller,path,fixture):
@@ -627,6 +702,7 @@ def self_test(controller,path,fixture):
     sound_assets={'chime':(ASSETS/'sounds/chime.wav').is_file()}
     assert all(sound_assets.values()),'The celebration sound must be bundled'
     controller.player_side='White'
+    controller.assistance_enabled=True;controller.evaluation_enabled=False;controller.bridge.set_display(True,False)
     rgb=image_array(QImage(str(fixture)))[:,:,:3]
     rects=detect_boards(rgb)
     assert rects,'Must detect the real screenshot board'

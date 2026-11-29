@@ -35,6 +35,7 @@ class PlayerGuidanceTests(unittest.TestCase):
     def setUp(self):
         self.patcher=patch('overlay.FastEngineThread',FakeEngine); self.patcher.start()
         self.controller=Controller(APP,autostart=False); self.controller.player_side='White'
+        self.controller.assistance_enabled=True;self.controller.evaluation_enabled=False
     def tearDown(self): self.controller.quit(); self.patcher.stop()
     def adopt(self,board,white_bottom=True):
         if board.move_stack and self.controller.board is None:self.controller.board=board.root().copy()

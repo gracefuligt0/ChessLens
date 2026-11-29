@@ -65,6 +65,7 @@ class VerifiedControllerTests(unittest.TestCase):
     def setUp(self):
         self.patch=patch('overlay.FastEngineThread',FakeEngine);self.patch.start()
         self.c=Controller(APP,autostart=False);self.c.player_side='White'
+        self.c.assistance_enabled=True;self.c.evaluation_enabled=False
     def tearDown(self):self.c.quit();self.patch.stop()
     def test_unknown_midgame_pixels_do_not_invent_turn_or_history(self):
         board=chess.Board();board.push_san('e4');f=frame(board)
