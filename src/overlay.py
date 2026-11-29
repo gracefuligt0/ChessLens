@@ -16,7 +16,7 @@ from fast_analysis import FastEngineThread
 from evaluation import EvaluationThread,EvaluationOverlay
 from instance_guard import InstanceGuard
 from tab_bridge import TabBridge,GUIDE_COLORS,IDEA_COLOR,NATURAL_COLOR,marker_color,VISUAL_TITLES
-from celebrations import BrilliantCelebration,SOUND_NAMES,play_clip,import_custom_sound
+from celebrations import BrilliantCelebration,CaroKannCelebration,SOUND_NAMES,play_clip,play_caro_clip,import_custom_sound
 from PySide6.QtWidgets import QFileDialog,QScrollArea
 
 STYLE='''
@@ -308,6 +308,7 @@ class Controller:
         self.evaluator.result.connect(self.on_evaluation);self.evaluator.failure.connect(self.on_evaluation_error)
         self.bridge.set_display(self.assistance_enabled and not self.paused,self.evaluation_enabled and not self.paused)
         self.celebration=BrilliantCelebration(enabled=self.settings.value('sound_enabled',True,type=bool),clip=self.settings.value('sound_clip','chime'))
+        self.caro_celebration=CaroKannCelebration(enabled=self.settings.value('caro_sound_enabled',False,type=bool))
         self.visual_self_title=self.settings.value('visual_self_title','Off');self.visual_opponent_title=self.settings.value('visual_opponent_title','Off')
         self.bridge.set_titles(self.visual_self_title,self.visual_opponent_title)
         self.overlay=ArrowOverlay(); self.bubble=Bubble(); self.bubble.pauseClicked.connect(self.toggle_pause)
@@ -326,6 +327,7 @@ class Controller:
         self.app.setWindowIcon(QIcon(icon)); self.tray=QSystemTrayIcon(QIcon(icon),app); self.tray.setToolTip('ChessLens · automatically looking for boards')
         menu=QMenu(); menu.addAction('Show / hide move explanations',self.toggle_bubble); menu.addAction('Pause / resume',self.toggle_pause)
         self.sound_action=menu.addAction('Brilliant sound');self.sound_action.setCheckable(True);self.sound_action.setChecked(self.celebration.enabled);self.sound_action.toggled.connect(self.set_sound_enabled)
+        self.caro_sound_action=menu.addAction('Caro-Kann opening sound');self.caro_sound_action.setCheckable(True);self.caro_sound_action.setChecked(self.caro_celebration.enabled);self.caro_sound_action.toggled.connect(self.set_caro_sound_enabled)
         self.assistance_action=menu.addAction('Move assistance');self.assistance_action.setCheckable(True);self.assistance_action.setChecked(self.assistance_enabled)
         self.assistance_action.toggled.connect(lambda checked:self.set_display_settings(checked,self.evaluation_enabled))
         self.evaluation_action=menu.addAction('Evaluation bar');self.evaluation_action.setCheckable(True);self.evaluation_action.setChecked(self.evaluation_enabled)
@@ -399,6 +401,7 @@ class Controller:
             self.schedule_evaluation()
             return
         self.celebration.observe(board,self.player_color(),self.sound_context())
+        self.caro_celebration.observe(board,self.player_color(),self.sound_context())
         self.tab_key=key;self.board=board.copy();self.fingerprint=board.board_fen();self.stable=2
         self.engine.cancel();self.request_inflight=False;self.bridge.clear();self.submit_analysis()
         self.schedule_evaluation()
@@ -462,6 +465,7 @@ class Controller:
         if candidate is None:
             self.bubble.set_status('Position is not verified. Connect your browser or correct the position in Options.');return
         self.celebration.observe(candidate,self.player_color(),self.sound_context())
+        self.caro_celebration.observe(candidate,self.player_color(),self.sound_context())
         self.board=candidate; self.submit_analysis();self.schedule_evaluation()
     def submit_analysis(self):
         self.generation+=1; self.results=[]; self.overlay.set_moves([]); self.bubble.set_moves([])
@@ -542,6 +546,9 @@ class Controller:
     def set_sound_enabled(self,enabled):
         self.celebration.set_enabled(enabled);self.settings.setValue('sound_enabled',bool(enabled))
         self.sound_action.setChecked(bool(enabled))
+    def set_caro_sound_enabled(self,enabled):
+        self.caro_celebration.enabled=bool(enabled);self.settings.setValue('caro_sound_enabled',bool(enabled))
+        self.caro_sound_action.blockSignals(True);self.caro_sound_action.setChecked(bool(enabled));self.caro_sound_action.blockSignals(False)
     def player_color(self):
         if self.player_side in ['White','Black']: return self.player_side=='White'
         if self.frame and self.frame.get('player') in ['white','black']:return self.frame['player']=='white'
@@ -570,6 +577,7 @@ class Controller:
                 'analysis_phase':self.last_phase,'first_arrows_ms':self.first_arrows_ms,'scan_interval_ms':self.timer.interval(),
                 'assistance_enabled':self.assistance_enabled,'evaluation_enabled':self.evaluation_enabled,'evaluation':self.eval_value,
                 'brilliant_sound_count':self.celebration.played_count,'sound_enabled':self.celebration.enabled,'sound_error':self.celebration.error,
+                'caro_sound_count':self.caro_celebration.played_count,'caro_sound_enabled':self.caro_celebration.enabled,'caro_sound_error':self.caro_celebration.error,
                 'player_side':self.player_side,'player_color':'White' if self.player_color() else 'Black',
                 'rect':self.frame['rect'] if self.frame else None,'fen':self.board.fen() if self.board else None,
                 'moves':self.results},indent=2),encoding='utf-8')
@@ -638,6 +646,17 @@ class Controller:
             try:import_custom_sound(path);sound_clip.setCurrentIndex(sound_clip.findData('custom'))
             except (ValueError,OSError) as exc:QMessageBox.information(dialog,'Sound file',str(exc))
         choose_audio=QPushButton('Load my WAV sound…');choose_audio.clicked.connect(choose_sound);layout.addWidget(choose_audio)
+        caro_sound=QCheckBox('Caro-Kann reaction — when I am White');caro_sound.setChecked(self.caro_celebration.enabled);layout.addWidget(caro_sound)
+        caro_note=QLabel('Plays once when Black answers 1.e4 with ...c6. Works with move assistance off. Load your own “my gambit, my legacy” WAV for this separate sound.');caro_note.setWordWrap(True);layout.addWidget(caro_note)
+        def choose_caro_sound():
+            path,_=QFileDialog.getOpenFileName(dialog,'Choose a Caro-Kann reaction','','WAV audio (*.wav)')
+            if not path:return
+            try:import_custom_sound(path,'caro-kann.wav')
+            except (ValueError,OSError) as exc:QMessageBox.information(dialog,'Sound file',str(exc))
+        load_caro=QPushButton('Load Caro-Kann WAV…');load_caro.clicked.connect(choose_caro_sound);layout.addWidget(load_caro)
+        def test_caro_sound():
+            if not play_caro_clip():QMessageBox.information(dialog,'Caro-Kann sound','Load a Caro-Kann WAV first.')
+        test_caro=QPushButton('Test Caro-Kann sound');test_caro.clicked.connect(test_caro_sound);layout.addWidget(test_caro)
         layout.addWidget(QLabel('Visual title badges — visible only in your browser'))
         own_title=QCheckBox('Show a custom title for me');own_title.setChecked(self.visual_self_title in VISUAL_TITLES);layout.addWidget(own_title)
         own_choice=QComboBox();own_choice.addItems(VISUAL_TITLES);own_choice.setCurrentText(self.visual_self_title if self.visual_self_title in VISUAL_TITLES else 'GM');layout.addWidget(own_choice)
@@ -654,6 +673,7 @@ class Controller:
             self.settings.setValue('visual_self_title',self.visual_self_title);self.settings.setValue('visual_opponent_title',self.visual_opponent_title)
             self.bridge.set_titles(self.visual_self_title,self.visual_opponent_title)
             self.set_sound_enabled(sound.isChecked());self.celebration.clip=sound_clip.currentData();self.settings.setValue('sound_clip',self.celebration.clip)
+            self.set_caro_sound_enabled(caro_sound.isChecked())
             if self.player_side!=player.currentText():
                 self.celebration.reset()
                 self.player_side=player.currentText(); self.settings.setValue('player_side',self.player_side)

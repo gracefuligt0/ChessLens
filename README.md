@@ -9,7 +9,7 @@ ChessLens is a Windows desktop companion that reads a Chess.com board from your 
 ## Download and run
 
 1. Open **[the latest release](https://github.com/gracefuligt0/ChessLens/releases/latest)**.
-2. Under **Assets**, download **`ChessLens-v1.4.1-Windows-x64.zip`**. Choose the Windows ZIP, rather than GitHub's “Source code” download, if you just want to run the app.
+2. Under **Assets**, download **`ChessLens-v1.4.2-Windows-x64.zip`**. Choose the Windows ZIP, rather than GitHub's “Source code” download, if you just want to run the app.
 3. Right-click the ZIP, choose **Extract All**, and extract it into a folder you can keep.
 4. Open the extracted **ChessLens** folder and run **`ChessLens.exe`**. Keep `_internal` and the connector folders beside it.
 5. Connect your browser using the steps below, then refresh your Chess.com tab. Analysis updates automatically as the position changes.
@@ -64,6 +64,8 @@ Badges sit directly before the username on the same line, after the avatar. Rati
 ## Sounds and controls
 
 **Options** includes sound selection, mute, **Test brilliant sound**, and **Load my WAV sound**. The public download includes an original chime. You can import your own PCM 16-bit mono/stereo WAV, lasting 0.1–20 seconds and under 8 MB. Personal voice clips are not bundled in the public release. The sound is deduplicated and waits for a verified actual move; brief piece animations do not lose the event.
+
+**Caro-Kann reaction — when I am White** is a separate optional sound. Use **Load Caro-Kann WAV…** to import your opening reaction and **Test Caro-Kann sound** to preview it. It plays once per game after `1.e4 c6`, including when a fast follow-up move is already visible. It stays silent when you play Black or face another opening. It works with move assistance switched off, and its toggle is independent of the brilliant-move sound. The public download does not include a third-party voice clip.
 
 Click a move row for its explanation. Drag the bubble to move it. Use pause/resume or the tray menu for scanning controls, and the cross to quit. Only one desktop instance runs per Windows login session.
 

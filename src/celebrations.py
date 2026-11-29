@@ -9,7 +9,7 @@ from fast_analysis import sacrifice_groups,mark_brilliant,exact_search,exact_sea
 
 SOUND_NAMES={'chime':'ChessLens celebration','custom':'My custom WAV'}
 
-def import_custom_sound(path):
+def import_custom_sound(path,filename='custom-brilliant.wav'):
     from pathlib import Path
     path=Path(path)
     if path.stat().st_size>8*1024*1024:raise ValueError('Choose a WAV smaller than 8 MB.')
@@ -19,7 +19,8 @@ def import_custom_sound(path):
             if stream.getcomptype()!='NONE' or stream.getsampwidth()!=2 or stream.getnchannels() not in [1,2] or not .1<=duration<=20:
                 raise ValueError('Use a PCM 16-bit WAV, mono or stereo, lasting 0.1–20 seconds.')
     except (wave.Error,EOFError) as exc:raise ValueError('Choose a valid PCM WAV file.') from exc
-    DATA.mkdir(parents=True,exist_ok=True);target=DATA/'custom-brilliant.wav'
+    if filename not in ['custom-brilliant.wav','caro-kann.wav']:raise ValueError('Invalid sound slot.')
+    DATA.mkdir(parents=True,exist_ok=True);target=DATA/filename
     if path.resolve()!=target.resolve():shutil.copy2(path,target)
     return target
 
@@ -32,6 +33,56 @@ def play_clip(clip):
         winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_NODEFAULT)
         return True
     except RuntimeError:return False
+
+def play_caro_clip():
+    path=DATA/'caro-kann.wav'
+    if sys.platform!='win32' or not path.is_file():return False
+    import winsound
+    try:
+        winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_NODEFAULT);return True
+    except RuntimeError:return False
+
+CARO_START=chess.Board();CARO_START.push_uci('e2e4');CARO_START.push_uci('c7c6')
+
+def is_early_caro(board):
+    """Recognise 1.e4 c6, including up to two quick follow-up half-moves.
+
+    Exact early FEN states avoid mistaking a later c6 pawn for the opening.
+    Two follow-ups also cover a fast player response and opening transpositions.
+    """
+    plies=board.ply()-2
+    if plies not in [0,1,2] or not board.is_valid():return False
+    if plies==0:return board==CARO_START
+    for first in CARO_START.legal_moves:
+        branch=CARO_START.copy();branch.push(first)
+        if plies==1 and branch==board:return True
+        if plies==2:
+            for second in branch.legal_moves:
+                after=branch.copy();after.push(second)
+                if after==board:return True
+    return False
+
+class CaroKannCelebration(QObject):
+    """Local opening reaction, independent of engine suggestions or brilliant grades."""
+    celebrated=Signal()
+    def __init__(self,enabled=False,playback=None):
+        super().__init__();self.enabled=enabled;self.playback=playback or play_caro_clip
+        self.sessions={};self.played_count=0;self.error=''
+    def observe(self,board,player,context):
+        if not board.is_valid():return
+        session=self.sessions.setdefault(context,{'last_ply':None,'fired':False})
+        if len(self.sessions)>128:self.sessions={context:session}
+        ply=board.ply()
+        # A new game on a bot/analysis URL may reuse the same tab and address.
+        if board==chess.Board() and session['last_ply'] is not None and session['last_ply']>=2:
+            session['fired']=False
+        session['last_ply']=ply
+        if not self.enabled or player!=chess.WHITE or session['fired'] or not is_early_caro(board):return
+        # Consume the event even if the clip is absent, so a scan never loops playback.
+        session['fired']=True
+        if self.playback():self.played_count+=1;self.error='';self.celebrated.emit()
+        else:self.error='Load a Caro-Kann WAV in Options to hear the opening reaction.'
+    def test(self):return self.playback()
 
 def played_own_move(before,after,player):
     """Match a real one-/two-ply transition using all pieces, turn and FEN counters.
