@@ -1,7 +1,7 @@
 """Position evaluation on both turns, independent of move-assistance searches."""
-import math,threading,time
+import threading
 import chess,chess.engine
-from PySide6.QtCore import QThread,Signal,Qt
+from PySide6.QtCore import QThread,Signal,Qt,QVariantAnimation,QEasingCurve
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QPainter,QColor,QFont
 from core import open_engine,score_text
@@ -9,7 +9,9 @@ from core import open_engine,score_text
 def evaluation_payload(board,score,depth=0,phase='refined'):
     white=score.pov(chess.WHITE)
     cp=white.score();mate=white.mate()
-    fraction=1. if mate is not None and mate>0 else 0. if mate is not None and mate<0 else .5+.48*math.tanh((cp or 0)/400)
+    # Match the standard Chess.com centipawn bar's measured transfer curve.
+    # Ordinary scores retain a 5% margin; only a forced mate or final win fills it.
+    fraction=1. if mate is not None and mate>0 else 0. if mate is not None and mate<0 else max(.05,min(.95,.5+(cp or 0)*.001125))
     return {'fen':board.fen(),'cp':cp,'mate':mate,'score':score_text(white),
             'whiteFraction':fraction,'depth':depth,'phase':phase}
 
@@ -53,14 +55,14 @@ class EvaluationThread(QThread):
                     if engine is None:
                         engine=open_engine();engine.configure({'Threads':1,'Hash':64})
                     if cancelled():continue
-                    best=None;published=0.;started=time.perf_counter()
+                    best=None
                     with engine.analysis(board,chess.engine.Limit(time=seconds)) as search:
                         for info in search:
                             if cancelled():search.stop();break
                             if 'score' not in info or info.get('upperbound') or info.get('lowerbound'):continue
-                            best=info.copy();now=time.perf_counter()
-                            if info.get('depth',0)>=10 and now-started>=.12 and now-published>=.3:
-                                self.result.emit(generation,evaluation_payload(board,info['score'],info.get('depth',0),'searching'));published=now
+                            best=info.copy()
+                            # A completed search supplies one settled score, not a stream
+                            # of shallow guesses that jerk the bar back and forth.
                     if best and not cancelled():self.result.emit(generation,evaluation_payload(board,best['score'],best.get('depth',0)))
                 except Exception as exc:
                     if not cancelled():self.failure.emit(generation,str(exc))
@@ -79,18 +81,23 @@ class EvaluationOverlay(QWidget):
         super().__init__(None,Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool|
                          Qt.WindowType.WindowStaysOnTopHint|Qt.WindowType.WindowTransparentForInput|Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating);self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setWindowTitle('ChessLens evaluation');self.value=None;self.white_bottom=True
+        self.setWindowTitle('ChessLens evaluation');self.value=None;self.white_bottom=True;self.fraction=.5
+        self.animation=QVariantAnimation(self);self.animation.setDuration(1000);self.animation.setEasingCurve(QEasingCurve.Type.InCubic)
+        self.animation.valueChanged.connect(self._animate)
+    def _animate(self,value):self.fraction=float(value);self.update()
     def position(self,frame):
         x,y,w,h=frame['rect'];sw,sh=frame['dimensions'];gx,gy,gw,gh=frame['geometry']
         self.setGeometry(max(gx,round(gx+x*gw/sw)-31),round(gy+y*gh/sh),24,round(h*gh/sh));self.white_bottom=frame['white_bottom']
     def set_evaluation(self,value):
+        if value==self.value and self.isVisible():return
         self.value=value
-        if value:self.show();self.update()
-        else:self.hide()
+        if value:
+            self.animation.stop();self.animation.setStartValue(self.fraction);self.animation.setEndValue(value['whiteFraction']);self.animation.start();self.show();self.update()
+        else:self.animation.stop();self.hide()
     def paintEvent(self,event):
         if not self.value:return
         p=QPainter(self);p.fillRect(self.rect(),QColor('#343434'))
-        height=round(self.height()*self.value['whiteFraction'])
+        height=round(self.height()*self.fraction)
         p.fillRect(0,self.height()-height if self.white_bottom else 0,self.width(),height,QColor('#f2f2eb'))
         text=self.value['score'].replace('+','');p.setFont(QFont('Arial',8,QFont.Weight.Bold))
         white_end=self.value['whiteFraction']>=.5

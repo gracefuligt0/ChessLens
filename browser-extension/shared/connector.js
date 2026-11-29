@@ -35,7 +35,7 @@
   }
   window.addEventListener('message',event => {
     if(event.source!==window || event.origin!==location.origin || event.data?.channel!=='chesslens-position-v1')return;
-    if(latest?.fen!==event.data.state?.fen)globalThis.ChessLensEvaluation?.clear();
+    if(latest?.fen!==event.data.state?.fen)globalThis.ChessLensEvaluation?.pending(event.data.state);
     latest=event.data.state;
     if(!latest||!latest.visible){clearAll();return;}
     if(busy)return;busy=true;

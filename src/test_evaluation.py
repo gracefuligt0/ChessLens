@@ -29,6 +29,10 @@ class EvaluationMathTests(unittest.TestCase):
         board=chess.Board();board.push_san('e4')
         item=evaluation_payload(board,chess.engine.PovScore(chess.engine.Cp(-150),chess.BLACK))
         self.assertEqual(item['cp'],150);self.assertEqual(item['score'],'+1.50');self.assertGreater(item['whiteFraction'],.5)
+    def test_standard_chesscom_scale_measured_on_the_native_bar(self):
+        samples={-1000:.05,-400:.05,-300:.1625,-200:.275,-100:.3875,-33:.462875,0:.5,33:.537125,100:.6125,200:.725,300:.8375,400:.95,1000:.95}
+        for cp,expected in samples.items():
+            self.assertAlmostEqual(value(chess.Board(),cp)['whiteFraction'],expected,places=6)
     def test_mate_and_draw_have_meaningful_values(self):
         board=chess.Board();item=evaluation_payload(board,chess.engine.PovScore(chess.engine.Mate(-3),chess.WHITE))
         self.assertEqual(item['whiteFraction'],0);self.assertEqual(item['mate'],-3)
@@ -37,10 +41,14 @@ class EvaluationMathTests(unittest.TestCase):
         self.assertEqual(result['score'],'1–0');self.assertEqual(result['whiteFraction'],1)
     def test_screen_bar_alignment_orientation_and_click_through(self):
         overlay=EvaluationOverlay();f=frame(chess.Board());f['rect']=(80,40,640,640);overlay.position(f);overlay.set_evaluation(value(chess.Board(),200))
+        overlay.animation.setCurrentTime(1000)
         self.assertEqual(overlay.geometry().getRect(),(49,40,24,640))
         rgba=image_array(overlay.grab().toImage());self.assertEqual(list(rgba[80,12,:3]),[52,52,52]);self.assertEqual(list(rgba[560,12,:3]),[242,242,235])
         f['white_bottom']=False;overlay.position(f);overlay.update();rgba=image_array(overlay.grab().toImage())
         self.assertEqual(list(rgba[80,12,:3]),[242,242,235]);self.assertEqual(list(rgba[560,12,:3]),[52,52,52]);overlay.close()
+    def test_repeated_screen_updates_do_not_restart_the_animation(self):
+        overlay=EvaluationOverlay();v=value(chess.Board(),200);overlay.set_evaluation(v);overlay.animation.setCurrentTime(500)
+        overlay.set_evaluation(v);self.assertEqual(overlay.animation.currentTime(),500);overlay.close()
 
 class EvaluationControllerTests(unittest.TestCase):
     def setUp(self):
@@ -109,6 +117,7 @@ class EvaluationEngineTests(unittest.TestCase):
         self.assertFalse(errors,errors)
         self.assertEqual({g for g,item in received if item['phase']=='refined'},{1,2,3})
         for g,item in received:self.assertEqual(item['fen'],boards[g-1].fen());self.assertNotIn('moves',item);self.assertNotIn('pv',item)
+        self.assertTrue(all(item['phase']=='refined' for g,item in received),'Shallow intermediate scores must not make the bar jump')
         self.assertEqual(received[-1][1]['score'],'1–0')
 
 if __name__=='__main__':unittest.main(verbosity=2)

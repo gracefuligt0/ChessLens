@@ -9,7 +9,7 @@ ChessLens is a Windows desktop companion that reads a Chess.com board from your 
 ## Download and run
 
 1. Open **[the latest release](https://github.com/gracefuligt0/ChessLens/releases/latest)**.
-2. Under **Assets**, download **`ChessLens-v1.4.0-Windows-x64.zip`**. Choose the Windows ZIP, rather than GitHub's “Source code” download, if you just want to run the app.
+2. Under **Assets**, download **`ChessLens-v1.4.1-Windows-x64.zip`**. Choose the Windows ZIP, rather than GitHub's “Source code” download, if you just want to run the app.
 3. Right-click the ZIP, choose **Extract All**, and extract it into a folder you can keep.
 4. Open the extracted **ChessLens** folder and run **`ChessLens.exe`**. Keep `_internal` and the connector folders beside it.
 5. Connect your browser using the steps below, then refresh your Chess.com tab. Analysis updates automatically as the position changes.
@@ -45,7 +45,9 @@ In **Options**, use the independent **Move assistance** and **Evaluation bar** c
 
 The narrow bar sits immediately left of the board and updates after each verified position change, on either player's turn. It uses its own single-line Stockfish search, so the bar continues when move assistance is disabled. Turning assistance off hides all recommended-move markers and rows, including best moves, creative ideas, natural moves and premoves.
 
-White and black segments follow the board orientation; flipping the board moves White's segment to the corresponding end. Scores always use **White's perspective**: positive favours White, negative favours Black. Mate and game-over positions show mate or result labels. A new position shows an analysing placeholder until a fresh score is ready, and scores from an old position or tab are discarded. Pause stops the bar along with automatic scanning.
+White and black segments follow the board orientation; flipping the board moves White's segment to the corresponding end. Scores always use **White's perspective**: positive favours White, negative favours Black. The fill follows the standard Chess.com bar's measured scale: 0.00 is 50% White, +1.00 is 61.25%, +2.00 is 72.5%, and ordinary scores stop at 5%/95%. Forced mates and final wins can fill the bar. The fill animates over one second.
+
+The evaluation search publishes its settled result rather than shallow intermediate guesses. After a move, the previous fill is held briefly and dimmed while the numeric label becomes an analysing placeholder; the new score appears only when ready. Capture animations do not reset the fill to the middle. Old position/tab scores are never labelled as current, and pause stops the bar along with automatic scanning. Stockfish versions, settings and search depth can produce different scores from Chess.com's engine; matching the bar's display does not make the engines identical.
 
 ![Evaluation only, without move recommendations](docs/evaluation-only-preview.png)
 

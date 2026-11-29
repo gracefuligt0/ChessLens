@@ -1,0 +1,94 @@
+{
+  "samples": [
+    {
+      "cp": -2000,
+      "whitePercent": 5,
+      "label": "-20.0"
+    },
+    {
+      "cp": -1000,
+      "whitePercent": 5,
+      "label": "-10.0"
+    },
+    {
+      "cp": -600,
+      "whitePercent": 5,
+      "label": "-6.00"
+    },
+    {
+      "cp": -400,
+      "whitePercent": 5,
+      "label": "-4.00"
+    },
+    {
+      "cp": -300,
+      "whitePercent": 16.25,
+      "label": "-3.00"
+    },
+    {
+      "cp": -200,
+      "whitePercent": 27.5,
+      "label": "-2.00"
+    },
+    {
+      "cp": -100,
+      "whitePercent": 38.75,
+      "label": "-1.00"
+    },
+    {
+      "cp": -33,
+      "whitePercent": 46.2875,
+      "label": "-0.33"
+    },
+    {
+      "cp": 0,
+      "whitePercent": 50,
+      "label": "0.00"
+    },
+    {
+      "cp": 33,
+      "whitePercent": 53.7125,
+      "label": "+0.33"
+    },
+    {
+      "cp": 100,
+      "whitePercent": 61.25,
+      "label": "+1.00"
+    },
+    {
+      "cp": 200,
+      "whitePercent": 72.5,
+      "label": "+2.00"
+    },
+    {
+      "cp": 300,
+      "whitePercent": 83.75,
+      "label": "+3.00"
+    },
+    {
+      "cp": 400,
+      "whitePercent": 95,
+      "label": "+4.00"
+    },
+    {
+      "cp": 600,
+      "whitePercent": 95,
+      "label": "+6.00"
+    },
+    {
+      "cp": 1000,
+      "whitePercent": 95,
+      "label": "+10.0"
+    },
+    {
+      "cp": 2000,
+      "whitePercent": 95,
+      "label": "+20.0"
+    }
+  ],
+  "transition": "transform 1s ease-in",
+  "background": "rgb(255, 255, 255)",
+  "source": "https://www.chess.com/analysis",
+  "component": "standard evaluation bar",
+  "note": "Observed in an isolated public analysis page; score input converted from centipawns to pawns."
+}

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "regression_checks": 98,
+  "version": "1.4.1",
+  "regression_checks": 100,
   "browsers": {
     "chrome": {
       "passed": true,
@@ -43,7 +43,7 @@
   ],
   "local_titles_only": true,
   "browser_title_layout_checks": 6,
-  "browser_layout_checks": 12,
+  "browser_layout_checks": 16,
   "evaluation_bar": {
     "both_turns": true,
     "separate_assistance_setting": true,
@@ -87,5 +87,17 @@
         "version": "157.0"
       }
     }
+  },
+  "native_bar_comparison": {
+    "samples": 17,
+    "zero_white_percent": 50,
+    "plus_two_white_percent": 72.5,
+    "normal_limits_percent": [
+      5,
+      95
+    ],
+    "animation": "transform 1s ease-in",
+    "no_shallow_score_updates": true,
+    "no_move_recentering": true
   }
 }
